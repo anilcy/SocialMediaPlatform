@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using Amazon.Runtime;
+using Amazon.S3;
 using DotNetEnv;
 using SocialMediaPlatform.Business.Interfaces;
 using SocialMediaPlatform.Business.Services;
@@ -111,7 +113,6 @@ builder.Services.AddScoped<UserManager<AppUser>>();
 builder.Services.AddScoped<SignInManager<AppUser>>();
 builder.Services.AddScoped<IPostRepository, PostRepository>();
 builder.Services.AddScoped<IPostService, PostService>();
-builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<ICommentRepository, CommentRepository>();
 builder.Services.AddScoped<ICommentService, CommentService>();
@@ -128,6 +129,32 @@ builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IMessageService, MessageService>();
 builder.Services.AddScoped<IMediaRepository, MediaRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+// File storage: "local" saves to the uploads folder, "s3" uses an S3-compatible bucket (Cloudflare R2)
+var storageProvider = builder.Configuration["STORAGE_PROVIDER"] ?? "local";
+if (storageProvider == "s3")
+{
+    var s3Config = new AmazonS3Config
+    {
+        ServiceURL = GetEnv("S3_SERVICE_URL"),
+        AuthenticationRegion = "auto",
+        ForcePathStyle = true,
+        // R2 rejects the checksums newer AWS SDKs send by default
+        RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+        ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED
+    };
+    builder.Services.AddSingleton<IAmazonS3>(
+        new AmazonS3Client(GetEnv("S3_ACCESS_KEY"), GetEnv("S3_SECRET_KEY"), s3Config));
+
+    var bucketName = GetEnv("S3_BUCKET");
+    var publicBaseUrl = GetEnv("S3_PUBLIC_URL");
+    builder.Services.AddScoped<IFileStorageService>(sp =>
+        new S3FileStorageService(sp.GetRequiredService<IAmazonS3>(), bucketName, publicBaseUrl));
+}
+else
+{
+    builder.Services.AddScoped<IFileStorageService, FileStorageService>();
+}
 
 
 builder.Services.AddIdentityCore<AppUser>(options => { })
@@ -241,14 +268,17 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 // Serve uploaded media (FileStorageService saves files here and returns "/uploads/<file>" urls)
-var uploadsFolder = app.Configuration["UploadsFolder"] ?? "uploads";
-var uploadsPath = Path.Combine(Directory.GetCurrentDirectory(), uploadsFolder);
-Directory.CreateDirectory(uploadsPath);
-app.UseStaticFiles(new StaticFileOptions
+if (storageProvider == "local")
 {
-    FileProvider = new PhysicalFileProvider(uploadsPath),
-    RequestPath = "/" + uploadsFolder
-});
+    var uploadsFolder = app.Configuration["UploadsFolder"] ?? "uploads";
+    var uploadsPath = Path.Combine(Directory.GetCurrentDirectory(), uploadsFolder);
+    Directory.CreateDirectory(uploadsPath);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploadsPath),
+        RequestPath = "/" + uploadsFolder
+    });
+}
 
 // JWT Authentication
 app.UseRouting();

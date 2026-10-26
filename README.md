@@ -42,10 +42,11 @@ Built with **.NET 9** in a clean, layered architecture, with a strong emphasis o
 * **Soft-delete** – removed, expired, or deactivated content disappears from the app but is retained in the database.
 * **Consistent error responses** – meaningful HTTP status codes (`404 / 403 / 409 / 400`) with structured JSON error bodies.
 * **Real-time chat** via SignalR (`/hubs/chat`).
+* **Media storage** – local disk in development, any S3-compatible bucket (Cloudflare R2) in production, selected by `STORAGE_PROVIDER`.
 * **Scalar API Reference UI** generated automatically at `/scalar/v1`.
-* **117 automated tests** across the full pyramid, run in CI against a real PostgreSQL.
+* **122 automated tests** across the full pyramid, run in CI against a real PostgreSQL.
 
-> **Planned / next up:** refresh tokens, Redis feed caching, a background job to purge expired stories, S3-compatible media storage (MinIO), and structured logging.
+> **Planned / next up:** refresh tokens, Redis feed caching, a background job to purge expired stories, and structured logging.
 
 ---
 
@@ -60,6 +61,7 @@ Built with **.NET 9** in a clean, layered architecture, with a strong emphasis o
 | **Entities**     | C# class library                        | Domain models                              |
 | **Database**     | PostgreSQL 17                           | Persistent storage                         |
 | **Cache / RT**   | Redis (StackExchange.Redis)             | SignalR backplane / caching (planned)      |
+| **Storage**      | AWSSDK.S3, Cloudflare R2                | Media uploads in production                |
 | **Testing**      | xUnit, Moq, FluentAssertions, Testcontainers-style local Postgres, `WebApplicationFactory` | Unit / integration / E2E |
 | **Docs**         | Scalar + Swagger / OpenAPI              | Interactive API reference                  |
 | **CI**           | GitHub Actions                          | Build + test on every push/PR              |
@@ -244,10 +246,10 @@ Testing is a first-class concern here, structured as the classic **test pyramid*
 
 | Layer            | Count | What it verifies                                                                 | How                                                            |
 |------------------|-------|----------------------------------------------------------------------------------|---------------------------------------------------------------|
-| **Unit**         | 81    | One service in isolation — branches, guards, state transitions                   | xUnit + Moq (strict) + FluentAssertions; collaborators mocked |
+| **Unit**         | 86    | One service in isolation — branches, guards, state transitions                   | xUnit + Moq (strict) + FluentAssertions; collaborators mocked |
 | **Integration**  | 27    | Real service + repositories + database: persistence, privacy rules, transactions | A real local PostgreSQL, a fresh throwaway DB per test        |
 | **E2E**          | 9     | The whole app over HTTP: routing, model binding, JWT middleware, JSON contract   | `WebApplicationFactory<Program>` + `HttpClient`               |
-| **Total**        | **117** |                                                                                |                                                               |
+| **Total**        | **122** |                                                                                |                                                               |
 
 **Test layout** (`SocialMediaPlatform.Tests/`):
 
@@ -318,6 +320,14 @@ POSTGRES_PASSWORD=postgres
 POSTGRES_DB=socialmedia
 
 REDIS_CONNECTION=redis:6379,abortConnect=false
+
+# Media storage: "local" (uploads folder) or "s3" (Cloudflare R2 or any S3-compatible bucket)
+STORAGE_PROVIDER=local
+S3_SERVICE_URL=https://<account-id>.r2.cloudflarestorage.com
+S3_ACCESS_KEY=
+S3_SECRET_KEY=
+S3_BUCKET=
+S3_PUBLIC_URL=https://media.example.com
 ```
 
 ### Useful commands

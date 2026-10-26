@@ -17,7 +17,12 @@ public static class TestHelpers
     {
         var bytes = content ?? Encoding.UTF8.GetBytes("fake image content");
         var stream = new MemoryStream(bytes);
-        return new FormFile(stream, 0, bytes.Length, "file", fileName);
+        // headers are set like in a real multipart upload, otherwise ContentType throws
+        return new FormFile(stream, 0, bytes.Length, "file", fileName)
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "image/jpeg"
+        };
     }
 
     public static DefaultHttpContext CreateHttpContext(Guid? userId = null, string path = "/api/test")

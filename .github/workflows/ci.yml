@@ -2,7 +2,7 @@ name: CI
 
 # Runs on every push to master and on every pull request targeting master.
 # A clean Ubuntu runner checks out the repo from scratch, spins up a real
-# PostgreSQL 17, builds the solution in Release, and runs all 117 tests.
+# PostgreSQL 17, builds the solution in Release, and runs all 122 tests.
 # If anything is red, the commit/PR is flagged — no more "works on my machine".
 on:
   push:
