@@ -51,6 +51,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("JWT_AUDIENCE", "e2e-test-audience");
         Environment.SetEnvironmentVariable("JWT_EXPIRE_MINUTES", "60");
         Environment.SetEnvironmentVariable("REDIS_CONNECTION", "localhost:6379,abortConnect=false");
+        // Every test client looks like the same IP, and a class registers many users,
+        // so the real limits would turn ordinary tests into 429s. RateLimitE2eTests lowers them again.
+        Environment.SetEnvironmentVariable("RATE_LIMIT_AUTH_PER_MINUTE", "10000");
+        Environment.SetEnvironmentVariable("RATE_LIMIT_PER_MINUTE", "10000");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

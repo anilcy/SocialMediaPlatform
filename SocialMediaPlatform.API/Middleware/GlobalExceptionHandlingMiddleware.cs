@@ -25,6 +25,8 @@ public sealed class GlobalExceptionHandlingMiddleware
         {
             var (statusCode, title) = ex switch
             {
+                // thrown by the server itself, e.g. 413 when a request body is over its size limit
+                BadHttpRequestException badRequest => (badRequest.StatusCode, "Bad request"),
                 ArgumentException => (StatusCodes.Status400BadRequest, "Bad request"),
                 UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
                 InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict"),

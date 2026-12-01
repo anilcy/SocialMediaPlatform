@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Entities.Dtos.PostDtos;
 
 namespace SocialMediaPlatform.API.Controllers;
@@ -18,6 +19,7 @@ public class PostsController : BaseController
     }
 
     [HttpPost]
+    [RequestSizeLimit(MediaFileRules.MaxPostRequestBytes)]
     public async Task<IActionResult> CreatePost([FromForm] PostCreateDto dto)
     {
         var result = await _postService.CreatePostAsync(dto, CurrentUserId);

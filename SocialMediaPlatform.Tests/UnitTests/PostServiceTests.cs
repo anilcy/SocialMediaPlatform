@@ -86,6 +86,71 @@ public class PostServiceTests
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task CreatePostAsync_ShouldStoreVideoAsVideoMediaType()
+    {
+        // Arrange: one image and one video.
+        var userId = Guid.NewGuid();
+        var dto = new PostCreateDto
+        {
+            Caption = "mixed",
+            MediaFiles = new List<IFormFile>
+            {
+                TestHelpers.CreateFormFile("a.jpg"),
+                TestHelpers.CreateFormFile("b.mp4", contentType: "video/mp4")
+            }
+        };
+        var added = new List<Media>();
+
+        _postRepository.Setup(r => r.Add(It.IsAny<Post>()));
+        _fileStorageService.Setup(s => s.UploadFileAsync(It.IsAny<IFormFile>())).ReturnsAsync("https://cdn/x");
+        _mediaRepository.Setup(r => r.Add(It.IsAny<Media>())).Callback<Media>(added.Add);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _mapper.Setup(m => m.Map<PostDto>(It.IsAny<Post>())).Returns(new PostDto());
+
+        // Act
+        await _sut.CreatePostAsync(dto, userId);
+
+        // Assert: each file keeps its real type (videos used to be saved as Image).
+        added.Select(m => m.Type).Should().Equal(MediaType.Image, MediaType.Video);
+    }
+
+    [Fact]
+    public async Task CreatePostAsync_ShouldReject_TooManyFiles_BeforeUploadingAnything()
+    {
+        // Arrange: one file over the limit.
+        var files = Enumerable.Range(0, 11).Select(i => TestHelpers.CreateFormFile($"{i}.jpg")).ToList();
+        var dto = new PostCreateDto { Caption = "too many", MediaFiles = files };
+
+        // Act: strict mocks with no setups -> any repository or storage call would throw.
+        var act = async () => await _sut.CreatePostAsync(dto, Guid.NewGuid());
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("A post can have at most 10 files.");
+    }
+
+    [Fact]
+    public async Task CreatePostAsync_ShouldReject_InvalidFile_BeforeUploadingAnything()
+    {
+        // Arrange: a valid image followed by a disallowed file.
+        var dto = new PostCreateDto
+        {
+            Caption = "bad file",
+            MediaFiles = new List<IFormFile>
+            {
+                TestHelpers.CreateFormFile("ok.jpg"),
+                TestHelpers.CreateFormFile("bad.exe", contentType: "application/octet-stream")
+            }
+        };
+
+        // Act
+        var act = async () => await _sut.CreatePostAsync(dto, Guid.NewGuid());
+
+        // Assert: the valid first file was not uploaded either.
+        await act.Should().ThrowAsync<ArgumentException>();
+        _fileStorageService.Verify(s => s.UploadFileAsync(It.IsAny<IFormFile>()), Times.Never);
+    }
+
     // ── Reads ────────────────────────────────────────────────────────────────
 
     [Fact]

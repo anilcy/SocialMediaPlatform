@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Amazon.Runtime;
 using Amazon.S3;
 using DotNetEnv;
@@ -7,6 +9,7 @@ using SocialMediaPlatform.Business.Services;
 using SocialMediaPlatform.Data;
 using SocialMediaPlatform.Entities.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -250,6 +253,56 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Behind Azure's ingress every request comes from the proxy; these headers carry the real client IP and the https scheme
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // The proxy's address isn't fixed, so the headers are accepted from any network.
+    // ForwardLimit stays 1: only the entry the proxy itself appended is used, so clients can't fake their IP.
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Rate limiting: strict for login/register (password guessing), generous for everything else.
+// Limits come from configuration (RATE_LIMIT_AUTH_PER_MINUTE, RATE_LIMIT_PER_MINUTE) with these defaults.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, _) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+        return ValueTask.CompletedTask;
+    };
+
+    // Per user when logged in, per IP otherwise
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var key = userId != null ? $"user:{userId}" : $"ip:{ClientIp(context)}";
+        return RateLimitPartition.GetFixedWindowLimiter(key,
+            _ => PerMinute(context, "RATE_LIMIT_PER_MINUTE", 100));
+    });
+
+    options.AddPolicy("auth", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientIp(context),
+            _ => PerMinute(context, "RATE_LIMIT_AUTH_PER_MINUTE", 5)));
+});
+
+static string ClientIp(HttpContext context) =>
+    context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+static FixedWindowRateLimiterOptions PerMinute(HttpContext context, string configKey, int defaultLimit) => new()
+{
+    PermitLimit = context.RequestServices.GetRequiredService<IConfiguration>().GetValue(configKey, defaultLimit),
+    Window = TimeSpan.FromMinutes(1),
+    QueueLimit = 0
+};
+
+// GET /health: Azure probes this and restarts the app when it fails
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<SocialMediaDbContext>();
+
 var app = builder.Build();
 
 // Global exception handling — must be FIRST so it wraps the whole pipeline.
@@ -257,8 +310,13 @@ var app = builder.Build();
 // service exception surfaced as a raw 500 instead of the mapped 400/403/404/409.)
 app.UseMiddleware<SocialMediaPlatform.API.Middleware.GlobalExceptionHandlingMiddleware>();
 
-// Apply migrations only in Development
-if (app.Environment.IsDevelopment())
+// Before anything that looks at the client IP or the scheme (rate limiting, https redirection)
+app.UseForwardedHeaders();
+
+// Create/update the database schema on startup, in every environment. EF Core 9 locks the
+// database while migrating, so instances starting at the same time can't collide.
+// (E2E tests migrate their own throwaway database instead.)
+if (!app.Environment.IsEnvironment("Testing"))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<SocialMediaDbContext>();
@@ -284,9 +342,11 @@ if (storageProvider == "local")
 app.UseRouting();
 app.UseCors("AllowAll");
 app.UseAuthentication();
+app.UseRateLimiter(); // after authentication, so logged-in users are limited by user id
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health").DisableRateLimiting();
 
 // SignalR Chat Hub
 app.MapHub<ChatHub>("/hubs/chat")

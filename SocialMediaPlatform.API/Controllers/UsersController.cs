@@ -1,4 +1,5 @@
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Entities.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,6 +44,7 @@ public class UsersController : BaseController
     }
 
     [HttpPut("me/update-profile")]
+    [RequestSizeLimit(MediaFileRules.MaxProfileRequestBytes)]
     public async Task<IActionResult> UpdateMyProfile([FromForm] UserProfileUpdateDto userProfileUpdateDto)
     {
         var user = await _userService.UpdateUserProfileAsync(CurrentUserId, userProfileUpdateDto);

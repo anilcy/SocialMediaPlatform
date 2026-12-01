@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Data;
 using SocialMediaPlatform.Data.Interfaces;
 using SocialMediaPlatform.Entities.Dtos.Story;
@@ -39,6 +40,7 @@ public class StoryService : IStoryService
 
     public async Task<StoryDto> CreateStoryAsync(Guid userId, IFormFile mediaFile)
     {
+        MediaFileRules.Validate(mediaFile);
         var mediaUrl = await _fileStorageService.UploadFileAsync(mediaFile);
         var story = new Story(userId, mediaUrl);
 

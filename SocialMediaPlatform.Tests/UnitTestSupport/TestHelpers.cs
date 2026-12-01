@@ -13,7 +13,8 @@ public static class TestHelpers
         return new Mock<UserManager<AppUser>>(store.Object, null!, null!, null!, null!, null!, null!, null!, null!);
     }
 
-    public static IFormFile CreateFormFile(string fileName = "image.jpg", byte[]? content = null)
+    public static IFormFile CreateFormFile(string fileName = "image.jpg", byte[]? content = null,
+        string contentType = "image/jpeg")
     {
         var bytes = content ?? Encoding.UTF8.GetBytes("fake image content");
         var stream = new MemoryStream(bytes);
@@ -21,7 +22,7 @@ public static class TestHelpers
         return new FormFile(stream, 0, bytes.Length, "file", fileName)
         {
             Headers = new HeaderDictionary(),
-            ContentType = "image/jpeg"
+            ContentType = contentType
         };
     }
 

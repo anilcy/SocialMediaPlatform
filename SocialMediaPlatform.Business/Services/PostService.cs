@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using AutoMapper;
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Data.Interfaces;
 using SocialMediaPlatform.Entities.Models;
 using Microsoft.AspNetCore.Identity;
@@ -40,14 +41,19 @@ namespace SocialMediaPlatform.Business.Services
 
         public async Task<PostDto> CreatePostAsync(PostCreateDto dto, Guid userId)
         {
-            
+            if (dto.MediaFiles.Count > MediaFileRules.MaxFilesPerPost)
+                throw new ArgumentException($"A post can have at most {MediaFileRules.MaxFilesPerPost} files.");
+
+            // Validate every file before uploading any, so a bad file doesn't leave the others orphaned in storage
+            var mediaTypes = dto.MediaFiles.Select(f => MediaFileRules.Validate(f)).ToList();
+
             var post = new Post(userId, dto.Caption);
             _postRepository.Add(post);
-            
-            foreach (var file in dto.MediaFiles)
+
+            for (var i = 0; i < dto.MediaFiles.Count; i++)
             {
-                var url = await _fileStorageService.UploadFileAsync(file);
-                var media = Media.ForPost(userId, post.Id, url, MediaType.Image);
+                var url = await _fileStorageService.UploadFileAsync(dto.MediaFiles[i]);
+                var media = Media.ForPost(userId, post.Id, url, mediaTypes[i]);
                 _mediaRepository.Add(media);
             }
           

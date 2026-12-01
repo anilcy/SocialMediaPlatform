@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using AutoMapper;
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Data.Interfaces;
 using SocialMediaPlatform.Entities.Dtos;
 using SocialMediaPlatform.Entities.Models;
@@ -74,7 +75,10 @@ public class UserService : IUserService
         // Keep the current picture unless a new one is uploaded
         var pictureUrl = user.ProfilePictureUrl;
         if (dto.ProfilePicture != null)
+        {
+            MediaFileRules.Validate(dto.ProfilePicture, allowVideo: false);
             pictureUrl = await _fileStorageService.UploadFileAsync(dto.ProfilePicture);
+        }
 
         user.UpdateProfile(dto.FullName, pictureUrl, dto.Bio, dto.WebsiteUrl);
         await _unitOfWork.SaveChangesAsync();

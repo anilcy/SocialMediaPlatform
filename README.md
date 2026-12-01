@@ -43,8 +43,12 @@ Built with **.NET 9** in a clean, layered architecture, with a strong emphasis o
 * **Consistent error responses** – meaningful HTTP status codes (`404 / 403 / 409 / 400`) with structured JSON error bodies.
 * **Real-time chat** via SignalR (`/hubs/chat`).
 * **Media storage** – local disk in development, any S3-compatible bucket (Cloudflare R2) in production, selected by `STORAGE_PROVIDER`.
+* **Upload rules** – jpg/png/webp/heic images (10 MB) and mp4/mov videos (50 MB), at most 10 files per post; oversized requests are rejected before they're read.
+* **Rate limiting** – 5 login/register attempts per minute per IP, 100 requests per minute per user; `429` with `Retry-After` when exceeded.
+* **Health check** at `/health` (API + database), used by the hosting platform's probes.
+* **Migrations on startup** in every environment (EF Core 9 locks the database while migrating).
 * **Scalar API Reference UI** generated automatically at `/scalar/v1`.
-* **122 automated tests** across the full pyramid, run in CI against a real PostgreSQL.
+* **138 automated tests** across the full pyramid, run in CI against a real PostgreSQL.
 
 > **Planned / next up:** refresh tokens, Redis feed caching, a background job to purge expired stories, and structured logging.
 
@@ -246,10 +250,10 @@ Testing is a first-class concern here, structured as the classic **test pyramid*
 
 | Layer            | Count | What it verifies                                                                 | How                                                            |
 |------------------|-------|----------------------------------------------------------------------------------|---------------------------------------------------------------|
-| **Unit**         | 86    | One service in isolation — branches, guards, state transitions                   | xUnit + Moq (strict) + FluentAssertions; collaborators mocked |
+| **Unit**         | 100   | One service in isolation — branches, guards, state transitions                   | xUnit + Moq (strict) + FluentAssertions; collaborators mocked |
 | **Integration**  | 27    | Real service + repositories + database: persistence, privacy rules, transactions | A real local PostgreSQL, a fresh throwaway DB per test        |
-| **E2E**          | 9     | The whole app over HTTP: routing, model binding, JWT middleware, JSON contract   | `WebApplicationFactory<Program>` + `HttpClient`               |
-| **Total**        | **122** |                                                                                |                                                               |
+| **E2E**          | 11    | The whole app over HTTP: routing, model binding, JWT middleware, JSON contract   | `WebApplicationFactory<Program>` + `HttpClient`               |
+| **Total**        | **138** |                                                                                |                                                               |
 
 **Test layout** (`SocialMediaPlatform.Tests/`):
 
@@ -300,7 +304,7 @@ Full, always-current docs live at **`/scalar/v1`**.
 docker compose up --build
 ```
 
-- **API** → http://localhost:5005/scalar/v1
+- **API** → http://localhost:5005/scalar/v1 (health: http://localhost:5005/health)
 - **PostgreSQL** → `localhost:5433` (host) / `db:5432` (inside the compose network)
 
 ### Environment (`.env`)
@@ -328,6 +332,10 @@ S3_ACCESS_KEY=
 S3_SECRET_KEY=
 S3_BUCKET=
 S3_PUBLIC_URL=https://media.example.com
+
+# Requests per minute (defaults: 5 for login/register per IP, 100 for everything else per user or IP)
+RATE_LIMIT_AUTH_PER_MINUTE=5
+RATE_LIMIT_PER_MINUTE=100
 ```
 
 ### Useful commands

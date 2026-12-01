@@ -1,6 +1,7 @@
 using SocialMediaPlatform.Business.Interfaces;
 using SocialMediaPlatform.Entities.Dtos;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using SocialMediaPlatform.Entities.Dtos.AuthDtos;
 
 namespace SocialMediaPlatform.API.Controllers;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("auth")]
 public class AuthController : BaseController
 {
     private readonly IAuthService _authService;

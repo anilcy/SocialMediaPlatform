@@ -1,4 +1,5 @@
 using SocialMediaPlatform.Business.Interfaces;
+using SocialMediaPlatform.Business.Validation;
 using SocialMediaPlatform.Entities.Dtos.Story;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +20,7 @@ public class StoriesController : BaseController
     }
 
     [HttpPost]
+    [RequestSizeLimit(MediaFileRules.MaxStoryRequestBytes)]
     public async Task<IActionResult> CreateStory([FromForm] IFormFile mediaFile)
     {
         var story = await _storyService.CreateStoryAsync(CurrentUserId, mediaFile);
